@@ -2,6 +2,8 @@
 
 Classic asteroid-shooting arcade game — neon edition.
 
+**[▶ Play online](https://barkinspider.github.io/asteroid/asteroid.html)**
+
 Part of the [Chateau Lake game collection](http://oracle.inetd.com/GAMES/) — coded by Qwen4 on a home PC using Basalt and Strata.
 
 ## Run
