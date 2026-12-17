@@ -9,10 +9,18 @@ window.$RefreshSig$ = () => (type) => type;</script>
   <script type="module" src="/@vite/client"></script>
 
 <meta charset="UTF-8">
-<title>Asteroids — Neon</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Asteroids — Neon v1.1.0</title>
 <style>
-  html, body { margin: 0; padding: 0; background: #04050e; overflow: hidden; }
-  canvas { display: block; }
+  html, body { margin: 0; padding: 0; background: #04050e; overflow: hidden;
+    touch-action: none; -webkit-user-select: none; user-select: none; }
+  canvas { display: block; touch-action: none; -webkit-user-select: none; user-select: none; }
+  #hint {
+    position: fixed; bottom: 10px; left: 0; right: 0;
+    text-align: center; font-family: monospace;
+    font-size: 12px; letter-spacing: 1px; pointer-events: none;
+    color: rgba(158,247,255,.55);
+  }
   #hud {
     position: fixed; top: 12px; left: 0; right: 0;
     text-align: center; font-family: monospace;
@@ -24,6 +32,7 @@ window.$RefreshSig$ = () => (type) => type;</script>
 </head>
 <body>
 <div id="hud"></div>
+<div id="hint">ARROWS/WASD rotate · ↑ thrust · SPACE fire · ENTER restart&nbsp;&nbsp;|&nbsp;&nbsp;DRAG rotate · TAP fire · HOLD thrust</div>
 <canvas id="game"></canvas>
 <script>
 (function () {
@@ -50,6 +59,57 @@ window.$RefreshSig$ = () => (type) => type;</script>
     if (e.code === 'Enter' && state.gameOver) reset();
   });
   window.addEventListener('keyup', function (e) { keys[e.code] = false; });
+
+  // ---------- Touch (drag rotate, tap fire, hold thrust) ----------
+  var touch = { active: false, id: null, startX: 0, lastX: 0, startTime: 0, moved: false, thrust: false, timer: null };
+  document.addEventListener('touchstart', function (e) {
+    e.preventDefault();
+    if (touch.active) return;
+    var t = e.changedTouches[0];
+    touch.active = true; touch.id = t.identifier;
+    touch.startX = touch.lastX = t.clientX;
+    touch.startTime = Date.now();
+    touch.moved = false; touch.thrust = false;
+    if (touch.timer) clearTimeout(touch.timer);
+    touch.timer = setTimeout(function () {
+      if (touch.active && !touch.moved) touch.thrust = true;
+    }, 250);
+  }, { passive: false });
+  document.addEventListener('touchmove', function (e) {
+    e.preventDefault();
+    if (!touch.active) return;
+    for (var i = 0; i < e.changedTouches.length; i++) {
+      var t = e.changedTouches[i];
+      if (t.identifier !== touch.id) continue;
+      var dx = t.clientX - touch.lastX;
+      touch.lastX = t.clientX;
+      if (Math.abs(t.clientX - touch.startX) > 10) {
+        touch.moved = true;
+        touch.thrust = false;
+        if (touch.timer) { clearTimeout(touch.timer); touch.timer = null; }
+      }
+      if (state.ship && !state.gameOver) state.ship.angle += dx * 0.005;
+    }
+  }, { passive: false });
+  function endTouch(e) {
+    e.preventDefault();
+    if (!touch.active) return;
+    var found = false;
+    for (var i = 0; i < e.changedTouches.length; i++) {
+      if (e.changedTouches[i].identifier === touch.id) found = true;
+    }
+    if (!found) return;
+    var dur = Date.now() - touch.startTime;
+    if (touch.timer) { clearTimeout(touch.timer); touch.timer = null; }
+    var wasThrust = touch.thrust;
+    touch.active = false; touch.thrust = false;
+    if (state.gameOver) { reset(); return; }
+    if (dur < 250 && !touch.moved && !wasThrust) {
+      if (state.ship && state.ship.cooldown === 0) state.ship.shoot();
+    }
+  }
+  document.addEventListener('touchend', endTouch, { passive: false });
+  document.addEventListener('touchcancel', endTouch, { passive: false });
 
   // ---------- Sound (Web Audio synth, no files) ----------
   var actx = null;
@@ -144,7 +204,7 @@ window.$RefreshSig$ = () => (type) => type;</script>
   Ship.prototype.update = function () {
     if (keys.ArrowLeft || keys.KeyA) this.angle -= 0.07;
     if (keys.ArrowRight || keys.KeyD) this.angle += 0.07;
-    this.thrusting = !!(keys.ArrowUp || keys.KeyW);
+    this.thrusting = !!(keys.ArrowUp || keys.KeyW || touch.thrust);
     if (this.thrusting) {
       this.vx += Math.cos(this.angle) * 0.12;
       this.vy += Math.sin(this.angle) * 0.12;
@@ -597,7 +657,7 @@ window.$RefreshSig$ = () => (type) => type;</script>
 
     if (state.gameOver) {
       hud.style.color = '#ff6ec7';
-      hud.textContent = 'GAME OVER — SCORE ' + state.score + '   (press ENTER to restart)';
+      hud.textContent = 'GAME OVER — SCORE ' + state.score + '   (press ENTER or TAP to restart)';
     } else {
       hud.style.color = '';
       hud.textContent = 'SCORE ' + state.score +
